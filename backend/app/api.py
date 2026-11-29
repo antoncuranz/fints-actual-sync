@@ -43,8 +43,8 @@ def current_user(request: Request, app: App) -> str:
     user = app.settings.dev_user or request.headers.get(
         "X-Auth-Request-Preferred-Username", ""
     )
-    if user not in app.settings.user_budgets:
-        raise RequestError(401, "Sign in with an authorized account.")
+    if not user.strip():
+        raise RequestError(401, "Sign in to continue.")
     if request.method in {"POST", "PUT", "DELETE"}:
         origin = request.headers.get("Origin")
         if request.headers.get("Sec-Fetch-Site") == "cross-site" or (
@@ -201,14 +201,10 @@ def delete_connection(connection_id: int, db: DB, app: App, user: User) -> Respo
 
 @router.get("/budgets")
 def list_budgets(db: DB, app: App, user: User) -> list[Option]:
-    allowed = app.settings.user_budgets[user]
-    if not allowed:
-        return []
     app.lock_actual(db)
     return [
-        Option(id=key, name=name)
-        for key, name in app.actual.budgets().items()
-        if key in allowed
+        Option(id=budget.id, name=budget.name)
+        for budget in app.actual.budgets().values()
     ]
 
 
@@ -229,14 +225,14 @@ def list_accounts(
     connection_id: int | None = None,
     mapping_id: int | None = None,
 ) -> list[Option]:
-    app.require_budget(user, body.actual_budget_id)
     card = None
     if connection_id is not None and mapping_id is not None:
         card = mapping(db, connection(db, user, connection_id), mapping_id)
     app.lock_actual(db)
-    accounts = app.actual.accounts(
-        body.actual_budget_id, budget_password(app, body, card)
-    )
+    budget = app.actual.budgets().get(body.actual_budget_id)
+    if budget is None:
+        raise RequestError(404, "Actual budget not found.")
+    accounts = app.actual.accounts(budget, budget_password(app, body, card))
     return [Option(id=key, name=name) for key, name in accounts.items()]
 
 
@@ -247,16 +243,13 @@ def save_mapping(
     conn: Connection,
     card: Mapping | None = None,
 ) -> MappingView:
-    app.require_budget(conn.owner, body.actual_budget_id)
     app.require_idle(db, conn)
     password = budget_password(app, body, card)
     app.lock_actual(db)
-    budget_name = app.actual.budgets().get(body.actual_budget_id)
-    if budget_name is None:
+    budget = app.actual.budgets().get(body.actual_budget_id)
+    if budget is None:
         raise RequestError(422, "This budget is unavailable in Actual.")
-    account_name = app.actual.accounts(body.actual_budget_id, password).get(
-        body.actual_account_id
-    )
+    account_name = app.actual.accounts(budget, password).get(body.actual_account_id)
     if account_name is None:
         raise RequestError(422, "Choose an account in the selected budget.")
     assert conn.id is not None
@@ -270,7 +263,7 @@ def save_mapping(
         db.add(card)
     card.bank_account_iban = body.bank_account_iban
     card.actual_budget_id = body.actual_budget_id
-    card.actual_budget_name = budget_name[:255]
+    card.actual_budget_name = budget.name[:255]
     card.actual_account_id = body.actual_account_id
     card.actual_account_name = account_name[:255]
     card.budget_encryption_password = app.encrypt(password)

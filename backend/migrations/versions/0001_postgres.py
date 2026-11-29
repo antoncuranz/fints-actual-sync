@@ -103,9 +103,7 @@ def migrate_django() -> None:
         sa.text("SELECT blz, url, pin FROM bank_connections")
     ).all()
     mappings = db.execute(
-        sa.text(
-            "SELECT actual_budget_id, budget_encryption_password FROM account_mappings"
-        )
+        sa.text("SELECT budget_encryption_password FROM account_mappings")
     ).all()
     owner = validate_legacy(settings, connections, mappings)
 

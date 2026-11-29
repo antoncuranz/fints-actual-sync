@@ -33,10 +33,6 @@ class Services:
     def decrypt(self, value: str) -> str:
         return self.settings.cipher.decrypt(value.encode()).decode() if value else ""
 
-    def require_budget(self, owner: str, budget: str) -> None:
-        if budget not in self.settings.user_budgets.get(owner, []):
-            raise RequestError(404, "Actual budget not found.")
-
     def active_until(self, run: Run) -> datetime:
         return run.started_at + timedelta(
             minutes=self.settings.tan_session_timeout_minutes
@@ -124,7 +120,6 @@ class Services:
     def start(
         self, db: Session, conn: Connection, mapping: Mapping, dates: DateRange
     ) -> RunView:
-        self.require_budget(conn.owner, mapping.actual_budget_id)
         self.lock_login(db, conn)
         self.require_idle(db, conn, all_for_login=True)
         today = datetime.now(ZoneInfo("Europe/Berlin")).date()
@@ -161,7 +156,6 @@ class Services:
     def resume(
         self, db: Session, conn: Connection, mapping: Mapping, run: Run
     ) -> RunView:
-        self.require_budget(conn.owner, mapping.actual_budget_id)
         self.lock_login(db, conn)
         if run.status != "tan_required":
             return self.view(run)

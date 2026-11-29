@@ -38,7 +38,7 @@ class Bank:
         ]
 
 
-def test_two_encrypted_budgets_stay_isolated_and_repeat_import_keeps_reference(
+def test_users_can_select_all_budgets_and_keep_separate_connections(
     migrated,
 ):
     app = create_app(migrated)
@@ -53,15 +53,25 @@ def test_two_encrypted_budgets_stay_isolated_and_repeat_import_keeps_reference(
                 200,
                 json={
                     "data": [
+                        {
+                            "groupId": "alice-budget",
+                            "name": "Alice Budget",
+                            "encryptKeyId": "alice-key",
+                        },
                         {"groupId": "alice-budget", "name": "Alice Budget"},
-                        {"groupId": "bob-budget", "name": "Bob Budget"},
-                        {"groupId": "private", "name": "Unassigned Budget"},
+                        {
+                            "groupId": "bob-budget",
+                            "name": "Bob Budget",
+                            "encryptKeyId": "bob-key",
+                        },
                     ]
                 },
             )
         _, _, _, budget, *_ = path.split("/")
         user = budget.removesuffix("-budget")
-        assert request.headers["budget-encryption-password"] == f"{user}-password"
+        assert request.headers.get("budget-encryption-password")
+        if request.headers["budget-encryption-password"] != f"{user}-password":
+            return httpx.Response(400, json={"message": "Incorrect password"})
         if path.endswith("/accounts"):
             return httpx.Response(
                 200, json={"data": [{"id": f"{user}-card", "name": "Credit card"}]}
@@ -124,12 +134,12 @@ def test_two_encrypted_budgets_stay_isolated_and_repeat_import_keeps_reference(
         app.state.services.actual = Actual(actual)
         assert client.get("/health/ready").status_code == 200
         assert client.get("/api/dashboard").status_code == 401
-        assert [
-            item["id"] for item in client.get("/api/budgets", headers=ALICE).json()
-        ] == ["alice-budget"]
-        assert [
-            item["id"] for item in client.get("/api/budgets", headers=BOB).json()
-        ] == ["bob-budget"]
+        assert client.get("/api/budgets").status_code == 401
+        for headers in (ALICE, BOB):
+            assert [
+                item["id"]
+                for item in client.get("/api/budgets", headers=headers).json()
+            ] == ["alice-budget", "bob-budget"]
         a_conn, a_map = configure(client, "alice", "DE" + "1" * 20, ALICE)
         b_conn, b_map = configure(client, "bob", "DE" + "2" * 20, BOB)
         dashboard = client.get("/api/dashboard", headers=BOB)
@@ -140,14 +150,21 @@ def test_two_encrypted_budgets_stay_isolated_and_repeat_import_keeps_reference(
         assert (
             client.delete(f"/api/connections/{a_conn}", headers=BOB).status_code == 404
         )
-        assert (
-            client.post(
-                "/api/budgets/accounts",
-                headers=BOB,
-                json={"actual_budget_id": "alice-budget"},
-            ).status_code
-            == 404
+        locked = client.post(
+            "/api/budgets/accounts",
+            headers=BOB,
+            json={"actual_budget_id": "alice-budget"},
         )
+        assert locked.json()["detail"] == "Enter this budget's encryption password."
+        for password, status in (("bob-password", 502), ("alice-password", 200)):
+            assert (
+                client.post(
+                    "/api/budgets/accounts",
+                    headers=BOB,
+                    json={"actual_budget_id": "alice-budget", "password": password},
+                ).status_code
+                == status
+            )
         assert (
             client.post(
                 f"/api/budgets/accounts?connection_id={a_conn}&mapping_id={a_map}",
@@ -290,6 +307,16 @@ def test_actual_requests_for_different_budgets_are_serialized(migrated):
     bob_inside = Event()
 
     def actual_call(request):
+        if request.url.path == "/v1/budgets":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"groupId": "alice-budget", "name": "Alice Budget"},
+                        {"groupId": "bob-budget", "name": "Bob Budget"},
+                    ]
+                },
+            )
         if request.url.path.endswith("/alice-budget/accounts"):
             alice_inside.set()
             assert release_alice.wait(timeout=8)
