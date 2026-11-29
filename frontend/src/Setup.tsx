@@ -205,7 +205,11 @@ export function MappingDialog({
   const [password, setPassword] = useState("")
   const [clearPassword, setClearPassword] = useState(false)
   const [accounts, setAccounts] = useState<Option[] | null>(null)
-  const [pending, setPending] = useState<"load" | "save" | null>(null)
+  const [iban, setIban] = useState(card?.bank_account_iban ?? "")
+  const [bankAccounts, setBankAccounts] = useState<Option[] | null>(null)
+  const [bankToken, setBankToken] = useState<string | null>(null)
+  const [challenge, setChallenge] = useState("")
+  const [pending, setPending] = useState<"load" | "bank" | "save" | null>(null)
   const [error, setError] = useState("")
   const keepsPassword =
     card?.has_encryption_password && budget === card.actual_budget_id
@@ -244,9 +248,29 @@ export function MappingDialog({
     }
   }
 
+  async function loadBankAccounts() {
+    setPending("bank")
+    setError("")
+    try {
+      const result = await request<{
+        accounts: Option[] | null
+        token: string | null
+        challenge: string
+      }>(`/connections/${connection.id}/bank-accounts`, "POST", { token: bankToken })
+      setBankToken(result.token)
+      setChallenge(result.challenge)
+      if (result.accounts) setBankAccounts(result.accounts)
+    } catch (problem) {
+      setBankToken(null)
+      setChallenge("")
+      setError(message(problem))
+    } finally {
+      setPending(null)
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
     setPending("save")
     setError("")
     try {
@@ -254,7 +278,7 @@ export function MappingDialog({
         mappingPath(connection.id, card?.id),
         card ? "PUT" : "POST",
         {
-          bank_account_iban: form.get("iban"),
+          bank_account_iban: iban,
           actual_budget_id: budget,
           actual_account_id: account,
           password: secret,
@@ -299,17 +323,51 @@ export function MappingDialog({
     >
       <form id={id} onSubmit={save} className="flex flex-col gap-3">
         <fieldset disabled={pending !== null} className="flex min-w-0 flex-col gap-3">
-          <Field label="Card IBAN" htmlFor={id + "iban"}>
-            <Input
-              id={id + "iban"}
-              name="iban"
-              autoComplete="off"
-              placeholder="DE…"
-              defaultValue={card?.bank_account_iban}
-              required
-              maxLength={34}
-            />
-          </Field>
+          <div className="flex items-end gap-2">
+            <Field label="Card IBAN" htmlFor={id + "iban"} className="flex-1">
+              <Input
+                id={id + "iban"}
+                name="iban"
+                autoComplete="off"
+                placeholder="DE…"
+                value={iban}
+                onChange={(event) => setIban(event.target.value)}
+                required
+                maxLength={34}
+              />
+            </Field>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10"
+              onClick={() => void loadBankAccounts()}
+            >
+              {pending === "bank"
+                ? "Loading…"
+                : bankToken
+                  ? "Check approval"
+                  : "Load bank accounts"}
+            </Button>
+          </div>
+          {challenge && (
+            <p className="text-sm">
+              {challenge} Approve in the Consorsbank app, then check approval.
+            </p>
+          )}
+          {bankAccounts &&
+            (bankAccounts.length ? (
+              <Field label="Bank account" htmlFor={id + "bank-account"}>
+                <OptionSelect
+                  id={id + "bank-account"}
+                  value={iban}
+                  options={bankAccounts}
+                  placeholder="Choose a bank account"
+                  onChange={setIban}
+                />
+              </Field>
+            ) : (
+              <p className="text-sm">No bank accounts were returned.</p>
+            ))}
           <Field label="Actual budget" htmlFor={id + "budget"}>
             <OptionSelect
               id={id + "budget"}

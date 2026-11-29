@@ -85,6 +85,26 @@ def test_repeated_decoupled_challenge_is_persistable(client):
     assert isinstance(result, Approval) and result.approval_state == b"challenge"
 
 
+def test_discovery_resumes_login_approval_and_lists_accounts(client):
+    fake, _ = client
+    adapter = Consorsbank("product", "1.0")
+    fake.init_tan_response = Challenge()
+    approval = adapter.discover(CREDENTIALS)
+    assert isinstance(approval, Approval)
+    fake.send_tan.return_value = None
+    assert adapter.discover(CREDENTIALS, approval) == [{"id": "DE001", "name": "DE001"}]
+
+
+def test_discovery_handles_account_lookup_approval(client):
+    fake, _ = client
+    fake.get_sepa_accounts.return_value = Challenge()
+    adapter = Consorsbank("product", "1.0")
+    approval = adapter.discover(CREDENTIALS)
+    assert isinstance(approval, Approval) and not approval.resume_transaction_fetch
+    fake.send_tan.return_value = [SimpleNamespace(iban="DE001")]
+    assert adapter.discover(CREDENTIALS, approval) == [{"id": "DE001", "name": "DE001"}]
+
+
 def test_typed_tan_is_rejected(client):
     fake, _ = client
     fake.init_tan_response = Challenge()

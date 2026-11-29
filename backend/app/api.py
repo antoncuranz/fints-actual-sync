@@ -1,14 +1,18 @@
+import base64
+import json
 from collections.abc import Iterator
 from hmac import compare_digest
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 from urllib.parse import parse_qs
 
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import func
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, col, select
 
+from app.contracts import Approval
 from app.models import Connection, Mapping, Run
 from app.schemas import (
     BudgetUnlock,
@@ -206,6 +210,63 @@ def list_budgets(db: DB, app: App, user: User) -> list[Option]:
         Option(id=budget.id, name=budget.name)
         for budget in app.actual.budgets().values()
     ]
+
+
+class DiscoveryInput(BaseModel):
+    token: str | None = None
+
+
+@router.post("/connections/{connection_id}/bank-accounts")
+def discover_bank_accounts(
+    connection_id: int, body: DiscoveryInput, db: DB, app: App, user: User
+) -> dict[str, Any]:
+    conn = connection(db, user, connection_id, lock=True)
+    app.lock_login(db, conn)
+    app.require_idle(db, conn, all_for_login=True)
+    approval = None
+    if body.token:
+        try:
+            data = json.loads(
+                app.settings.cipher.decrypt(
+                    body.token.encode(),
+                    ttl=app.settings.tan_session_timeout_minutes * 60,
+                )
+            )
+            if (
+                data["owner"] != user
+                or data["connection"] != connection_id
+                or data["login"] != conn.user_id
+            ):
+                raise ValueError()
+            approval = Approval(
+                data["challenge"],
+                base64.b64decode(data["client"]),
+                base64.b64decode(data["dialog"]),
+                base64.b64decode(data["approval"]),
+                data["fetch"],
+            )
+        except (InvalidToken, ValueError, KeyError, TypeError):
+            raise RequestError(
+                400, "Approval expired or is invalid. Load bank accounts again."
+            )
+    result = app.bank.discover(app.credentials(conn), approval)
+    if isinstance(result, Approval):
+        data = {
+            "owner": user,
+            "connection": connection_id,
+            "login": conn.user_id,
+            "challenge": result.challenge_text,
+            "client": base64.b64encode(result.client_state).decode(),
+            "dialog": base64.b64encode(result.dialog_state).decode(),
+            "approval": base64.b64encode(result.approval_state).decode(),
+            "fetch": result.resume_transaction_fetch,
+        }
+        return {
+            "accounts": None,
+            "challenge": result.challenge_text,
+            "token": app.settings.cipher.encrypt(json.dumps(data).encode()).decode(),
+        }
+    return {"accounts": result, "challenge": "", "token": None}
 
 
 def budget_password(app: Services, body: BudgetUnlock, card: Mapping | None) -> str:

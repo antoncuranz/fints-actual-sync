@@ -36,7 +36,7 @@ Every user authenticated by the proxy can see and select the budgets available t
 
 The backend serializes its calls to Actual HTTP API because that service switches between budgets in one client. If other applications use Actual HTTP API concurrently, give the sync app its own HTTP API instance connected to the same Actual server. The FinTS product ID is shared and each Consorsbank login has its own saved PIN.
 
-During setup, enter the card's Consorsbank IBAN, select the budget, enter its encryption password if required, and click **Load accounts**. **Sync now** fetches the last 30 days. The row menu lets you choose dates for a backfill. If approval is needed, approve in the Consorsbank app and click **Check approval**. You can return to the dashboard and resume the same approval until it expires.
+During setup, click **Load bank accounts** to choose an IBAN returned by Consorsbank, or enter the card's IBAN manually. If prompted, approve in the Consorsbank app and click **Check approval**. Select the budget, enter its encryption password if required, and click **Load accounts** to choose the Actual account. **Sync now** fetches the last 30 days. The row menu lets you choose dates for a backfill. Sync approvals can be resumed from the dashboard until they expire; account discovery approvals must be completed in the setup dialog.
 
 ## Upgrade from Django
 
