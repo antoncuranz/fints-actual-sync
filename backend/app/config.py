@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     migration_owner: str = ""
     base_url: str = "http://localhost:3000"
     service_token: SecretStr = SecretStr("")
+    allow_unauthenticated_internal_sync: bool = False
     tan_session_timeout_minutes: int = 15
     dev_user: str = ""
     webhook_url: str = ""

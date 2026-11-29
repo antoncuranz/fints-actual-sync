@@ -2,6 +2,7 @@ import json
 
 import httpx
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import text
 from sqlmodel import Session
 
@@ -203,10 +204,31 @@ def test_two_encrypted_budgets_stay_isolated_and_repeat_import_keeps_reference(
         assert imported == {("alice-budget", "bank-ref"), ("bob-budget", "bank-ref")}
 
 
-def test_readiness_requires_schema(database):
-    with TestClient(create_app(database)) as client:
+def test_startup_migrates_before_readiness(database):
+    app = create_app(database)
+    with TestClient(app) as client:
         assert client.get("/health/live").status_code == 200
+        assert client.get("/health/ready").status_code == 200
+        with app.state.engine.begin() as connection:
+            connection.execute(text("DELETE FROM alembic_version"))
         assert client.get("/health/ready").status_code == 503
+
+
+def test_internal_sync_requires_explicit_opt_in_without_service_token(database):
+    path = "/internal/api/imports/sync-all/"
+    database.service_token = SecretStr("")
+    with TestClient(create_app(database)) as client:
+        assert client.post(path).status_code == 401
+
+    database.allow_unauthenticated_internal_sync = True
+    with TestClient(create_app(database)) as client:
+        assert client.post(path).json() == {"results": []}
+        assert client.get("/api/dashboard").status_code == 401
+
+    database.service_token = SecretStr("test-service")
+    with TestClient(create_app(database)) as client:
+        assert client.post(path).status_code == 401
+        assert client.post(path, headers=SERVICE).json() == {"results": []}
 
 
 def test_expired_run_can_restart(migrated):

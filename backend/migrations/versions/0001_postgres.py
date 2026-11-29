@@ -1,3 +1,5 @@
+from typing import cast
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
@@ -94,7 +96,9 @@ def create_connections() -> None:
 def migrate_django() -> None:
     # Validate before changing the live schema. Keep existing ciphertext verbatim.
     db = op.get_bind()
-    settings = Settings()  # type: ignore[call-arg]
+    config = op.get_context().config
+    assert config is not None
+    settings = cast(Settings, config.attributes["settings"])
     connections = db.execute(
         sa.text("SELECT blz, url, pin FROM bank_connections")
     ).all()

@@ -2,11 +2,13 @@ import sqlite3
 
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlmodel import Session
 
 from app.consorsbank import BANK_CODE, BANK_URL
 from app.import_sqlite import import_database
+from app.main import create_app
 from app.models import Connection, Mapping, WebhookConfig
 
 
@@ -79,7 +81,8 @@ def test_django_postgres_migration_preserves_connections_and_encrypted_credentia
         """)
         )
 
-    command.upgrade(Config("alembic.ini"), "head")
+    with TestClient(create_app(database)) as client:
+        assert client.get("/health/ready").status_code == 200
     command.check(Config("alembic.ini"))
     with Session(engine) as db:
         conn = db.get(Connection, 1)
