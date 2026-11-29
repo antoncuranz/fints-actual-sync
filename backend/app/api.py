@@ -166,7 +166,7 @@ def create_connection(
     body: ConnectionInput, db: DB, app: App, user: User
 ) -> ConnectionView:
     if body.pin is None:
-        raise RequestError(422, "Enter your Consorsbank PIN.")
+        raise RequestError(422, "Enter your Consorsbank login PIN.")
     conn = Connection(
         owner=user,
         name=body.name,

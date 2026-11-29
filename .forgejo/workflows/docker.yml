@@ -70,9 +70,13 @@ jobs:
       - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ forgejo.event.pull_request.head.sha || forgejo.sha }}
+      - name: Get image commit
+        id: commit
+        run: echo "short=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
       - uses: https://github.com/docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: https://github.com/docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: forgejo.event_name == 'push'
+        if: forgejo.event_name == 'push' || forgejo.event.pull_request.head.repo.full_name == forgejo.repository
         with:
           registry: git.cura.nz
           username: antoncuranz
@@ -82,12 +86,12 @@ jobs:
         with:
           images: git.cura.nz/${{ forgejo.repository }}/${{ matrix.component }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
+            type=raw,value=latest,enable=${{ forgejo.event_name == 'push' && forgejo.ref == 'refs/heads/main' }}
+            type=raw,value=sha-${{ steps.commit.outputs.short }}
             type=ref,event=pr
       - uses: https://github.com/docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./${{ matrix.component }}
-          push: ${{ forgejo.event_name == 'push' }}
+          push: ${{ forgejo.event_name == 'push' || forgejo.event.pull_request.head.repo.full_name == forgejo.repository }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

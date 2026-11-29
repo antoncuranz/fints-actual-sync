@@ -52,7 +52,7 @@ The [app manifests](deploy/app.yaml) expect the `consorsbank-sync` Secret to con
 
 Expose the frontend through a trusted OAuth proxy, as in DollarBridge. Configure that proxy to overwrite `X-Auth-Request-Preferred-Username` with the authenticated username and forward it on every request. Restrict direct frontend and API access. The example network policies require the authenticated proxy pods to have the label `consorsbank-sync-access: auth-proxy`. Automation pods in the API namespace can use the label `consorsbank-sync-access: automation` to reach the backend service directly.
 
-The backend serves `/health/live` for process liveness and `/health/ready` for database and schema readiness. The frontend has its own probes for nginx and the built entry point. GitHub Actions runs Ruff, mypy, PostgreSQL integration tests, and frontend formatting, lint, and build checks before publishing the images. Pull requests from the repository publish `pr-<number>` images. Only the default branch updates `latest`.
+The backend serves `/health/live` for process liveness and `/health/ready` for database and schema readiness. The frontend has its own probes for nginx and the built entry point. Forgejo Actions runs Ruff, mypy, PostgreSQL integration tests, and frontend formatting, lint, and build checks before publishing the images. Pull requests from the repository publish `pr-<number>` and `sha-<short commit>` images for the PR head. Fork pull requests build without publishing. Only the default branch updates `latest`.
 
 ## Automation and dependency updates
 

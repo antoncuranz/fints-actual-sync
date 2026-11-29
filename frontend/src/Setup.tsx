@@ -111,7 +111,7 @@ export function ConnectionDialog({
           />
         </Field>
         <Field
-          label={connection?.has_pin ? "New PIN" : "Consorsbank PIN"}
+          label={connection?.has_pin ? "New login PIN" : "Consorsbank login PIN"}
           htmlFor={id + "pin"}
           hint={connection?.has_pin ? "Leave blank to keep your saved PIN." : undefined}
         >
