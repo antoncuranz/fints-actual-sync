@@ -27,7 +27,6 @@ def database(monkeypatch):
         "FINTS_PRODUCT_ID": "test",
         "ACTUAL_API_URL": "http://actual.invalid",
         "ACTUAL_API_KEY": "shared-api-key",
-        "USER_BUDGETS": '{"alice":["alice-budget"],"bob":["bob-budget"]}',
         "SERVICE_TOKEN": "test-service",
         "MIGRATION_OWNER": "alice",
         "DEV_USER": "",

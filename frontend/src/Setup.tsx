@@ -341,7 +341,7 @@ export function MappingDialog({
           )}
           {budgets.data?.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              No Actual budgets are assigned to your account.
+              No budgets are available in Actual.
             </p>
           )}
           <Field

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
@@ -6,21 +7,42 @@ import httpx
 from app.contracts import Transaction, UpstreamError
 
 
+@dataclass(frozen=True)
+class Budget:
+    id: str
+    name: str
+    encrypted: bool
+
+    def require_password(self, password: str) -> None:
+        # Actual HTTP API can reopen a cached budget without a password.
+        if self.encrypted and not password:
+            raise UpstreamError("Enter this budget's encryption password.", "actual")
+
+
 class Actual:
     def __init__(self, client: httpx.Client):
         self.client = client
 
-    def budgets(self) -> dict[str, str]:
-        return {
-            budget["groupId"]: budget["name"]
-            for budget in self._request("GET", "budgets")
-        }
+    def budgets(self) -> dict[str, Budget]:
+        budgets: dict[str, Budget] = {}
+        for entry in self._request("GET", "budgets"):
+            budget_id = entry.get("groupId")
+            if not budget_id:
+                continue
+            # Actual can return both a local copy and a remote record for one ID.
+            previous = budgets.get(budget_id)
+            encrypted = bool(entry.get("encryptKeyId")) or (
+                previous is not None and previous.encrypted
+            )
+            budgets[budget_id] = Budget(budget_id, entry["name"], encrypted)
+        return budgets
 
-    def accounts(self, budget: str, password: str) -> dict[str, str]:
+    def accounts(self, budget: Budget, password: str) -> dict[str, str]:
+        budget.require_password(password)
         return {
             account["id"]: account["name"]
             for account in self._request(
-                "GET", f"budgets/{quote(budget, safe='')}/accounts", password
+                "GET", f"budgets/{quote(budget.id, safe='')}/accounts", password
             )
         }
 
@@ -29,6 +51,11 @@ class Actual:
     ) -> tuple[int, int]:
         if not transactions:
             return 0, 0
+        if not password:
+            selected = self.budgets().get(budget)
+            if selected is None:
+                raise UpstreamError("This budget is unavailable in Actual.", "actual")
+            selected.require_password(password)
         payload = []
         for tx in transactions:
             item = {

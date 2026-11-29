@@ -16,7 +16,6 @@ class Settings(BaseSettings):
     fints_product_version: str = "1.0"
     actual_api_url: str = "http://localhost:5007"
     actual_api_key: SecretStr
-    user_budgets: dict[str, list[str]]
     # Only the migration reads this. Set it to the existing operator's login.
     migration_owner: str = ""
     base_url: str = "http://localhost:3000"
@@ -55,6 +54,4 @@ class Settings(BaseSettings):
                 or not urlsplit(url).hostname
             ):
                 raise ValueError("Configure URLs using HTTP or HTTPS")
-        if not self.user_budgets or any(not user.strip() for user in self.user_budgets):
-            raise ValueError("USER_BUDGETS must map login names to allowed budget IDs")
         return self

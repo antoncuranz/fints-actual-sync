@@ -12,7 +12,7 @@ uv sync --locked
 uv run --no-sync python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
-Run the full stack with `docker compose up --build`. For local development, set `DEV_USER` to a username in `USER_BUDGETS`, and open [http://localhost:3000](http://localhost:3000). The Actual HTTP API runs separately. Set its URL to an address reachable from the backend container.
+Run the full stack with `docker compose up --build`. For local development, set `DEV_USER` to a local username and open [http://localhost:3000](http://localhost:3000). The Actual HTTP API runs separately. Set its URL to an address reachable from the backend container.
 
 To run the frontend and backend outside containers, start PostgreSQL with `docker compose up -d db`. Set the database host in `.env` to `127.0.0.1` and use a reachable Actual API address. In separate terminals run the following commands.
 
@@ -32,20 +32,16 @@ Vite proxies `/api` to the backend. Set `BACKEND_URL` for a different backend po
 
 ## Users and budgets
 
-Configure `USER_BUDGETS` as a JSON object keyed by the exact username supplied by the auth proxy. Each value lists the Actual budget sync IDs assigned to that person.
+Every user authenticated by the proxy can see and select the budgets available to the shared `ACTUAL_API_URL` and `ACTUAL_API_KEY`. Anyone who can sign in can use an unencrypted budget. For an encrypted budget, the user provides its password when choosing an account. The app stores the password encrypted with that user's card mapping and reuses it for later syncs.
 
-```dotenv
-USER_BUDGETS='{"alice":["alice-budget-sync-id"],"bob":["bob-budget-sync-id"]}'
-```
-
-The single `ACTUAL_API_URL` and `ACTUAL_API_KEY` must be able to access both budgets. Actual budget passwords are entered when choosing an account, then stored encrypted with the mapping. The backend serializes its calls to Actual HTTP API because that service switches between budgets in one client. If other applications use Actual HTTP API concurrently, give the sync app its own HTTP API instance connected to the same Actual server. The FinTS product ID is shared and each Consorsbank login has its own saved PIN.
+The backend serializes its calls to Actual HTTP API because that service switches between budgets in one client. If other applications use Actual HTTP API concurrently, give the sync app its own HTTP API instance connected to the same Actual server. The FinTS product ID is shared and each Consorsbank login has its own saved PIN.
 
 During setup, enter the card's Consorsbank IBAN, select the budget, enter its encryption password if required, and click **Load accounts**. **Sync now** fetches the last 30 days. The row menu lets you choose dates for a backfill. If approval is needed, approve in the Consorsbank app and click **Check approval**. You can return to the dashboard and resume the same approval until it expires.
 
 ## Upgrade from Django
 
 1. Stop the Django deployment and scheduled jobs. Finish or let pending approvals expire, then back up the database and configuration.
-2. Keep the same `FERNET_KEY`. Set `MIGRATION_OWNER` to the existing operator's username and include every existing budget sync ID in that user's `USER_BUDGETS` entry. Configure the second user independently.
+2. Keep the same `FERNET_KEY`. Set `MIGRATION_OWNER` to the exact username the auth proxy supplies for the existing operator.
 3. For an existing PostgreSQL database, point `DATABASE_URL` at it. The backend runs Alembic during startup and serves requests after the migration commits. The migration keeps connection and mapping IDs, their original ciphertext, and the saved webhook. Pending Django sessions are discarded. Rehearse on a copy before upgrading the live database. Rollback to Django uses the pre-migration backup.
 4. For a legacy SQLite database, run `alembic upgrade head` on an empty PostgreSQL database first. Then run `uv run --no-sync python -m app.import_sqlite /absolute/path/to/db.sqlite3` from `backend/` with the same environment. The importer reads the SQLite file without modifying it and preserves IDs and encrypted credentials.
 5. Start the new containers behind the auth proxy, sign in as the migration owner, and check that the existing mapping syncs. Configure the scheduled caller as described below before resuming automation.

@@ -18,8 +18,6 @@ class LegacyConnection(Protocol):
 
 class LegacyMapping(Protocol):
     @property
-    def actual_budget_id(self) -> str: ...
-    @property
     def budget_encryption_password(self) -> str: ...
 
 
@@ -29,23 +27,16 @@ def validate_legacy(
     mappings: Iterable[LegacyMapping],
 ) -> str:
     owner = settings.migration_owner.strip()
-    allowed = settings.user_budgets.get(owner)
     try:
         for connection in connections:
-            if allowed is None:
-                raise RuntimeError(
-                    "Set MIGRATION_OWNER to the existing user's login in USER_BUDGETS."
-                )
+            if not owner:
+                raise RuntimeError("Set MIGRATION_OWNER to the existing user's login.")
             if connection.blz != BANK_CODE or connection.url.rstrip("/") != BANK_URL:
                 raise RuntimeError(
                     "An existing connection uses a different Consorsbank routing code or URL."
                 )
             settings.cipher.decrypt(connection.pin.encode())
         for mapping in mappings:
-            if allowed is None or mapping.actual_budget_id not in allowed:
-                raise RuntimeError(
-                    "Add all existing Actual budget IDs to the migration owner's USER_BUDGETS entry."
-                )
             if mapping.budget_encryption_password:
                 settings.cipher.decrypt(mapping.budget_encryption_password.encode())
     except InvalidToken as exc:
