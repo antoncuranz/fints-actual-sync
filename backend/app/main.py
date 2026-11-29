@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from cryptography.fernet import InvalidToken
@@ -13,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from app.actual import Actual
 from app.api import DB, internal, router
@@ -34,25 +36,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         hide_parameters=True,
     )
     alembic = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    alembic.attributes["settings"] = config
     revisions = set(ScriptDirectory.from_config(alembic).get_heads())
 
     @asynccontextmanager
     async def lifespan(instance: FastAPI) -> AsyncIterator[None]:
-        with httpx.Client(
-            base_url=f"{config.actual_api_url.rstrip('/')}/v1/",
-            headers={"X-API-Key": config.actual_api_key.get_secret_value()},
-            timeout=30.0,
-        ) as client:
-            instance.state.engine = engine
-            instance.state.services = Services(
-                config,
-                Consorsbank(config.fints_product_id, config.fints_product_version),
-                Actual(client),
-            )
-            # Validate encryption configuration at boot.
+        try:
+            # Check the key before touching an existing database.
             config.cipher
-            yield
-        engine.dispose()
+            await run_in_threadpool(command.upgrade, alembic, "head")
+            with httpx.Client(
+                base_url=f"{config.actual_api_url.rstrip('/')}/v1/",
+                headers={"X-API-Key": config.actual_api_key.get_secret_value()},
+                timeout=30.0,
+            ) as client:
+                instance.state.engine = engine
+                instance.state.services = Services(
+                    config,
+                    Consorsbank(config.fints_product_id, config.fints_product_version),
+                    Actual(client),
+                )
+                yield
+        finally:
+            engine.dispose()
 
     app = FastAPI(title="Consorsbank Sync", lifespan=lifespan)
     app.include_router(router)

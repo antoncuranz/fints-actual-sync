@@ -344,6 +344,8 @@ def cancel_approval(run_id: int, db: DB, app: App, user: User) -> RunView:
 
 def check_service(request: Request, app: App) -> None:
     token = app.settings.service_token.get_secret_value()
+    if not token and app.settings.allow_unauthenticated_internal_sync:
+        return
     if not token or not compare_digest(
         request.headers.get("Authorization", "").encode(), f"Bearer {token}".encode()
     ):

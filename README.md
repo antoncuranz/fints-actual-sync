@@ -19,7 +19,6 @@ To run the frontend and backend outside containers, start PostgreSQL with `docke
 ```sh
 cd backend
 uv sync --locked
-uv run --no-sync alembic upgrade head
 uv run --no-sync uvicorn app.main:create_app --factory --reload
 ```
 
@@ -47,21 +46,23 @@ During setup, enter the card's Consorsbank IBAN, select the budget, enter its en
 
 1. Stop the Django deployment and scheduled jobs. Finish or let pending approvals expire, then back up the database and configuration.
 2. Keep the same `FERNET_KEY`. Set `MIGRATION_OWNER` to the existing operator's username and include every existing budget sync ID in that user's `USER_BUDGETS` entry. Configure the second user independently.
-3. For an existing PostgreSQL database, point `DATABASE_URL` at it and run `alembic upgrade head` from the backend container or via uv. The migration keeps connection and mapping IDs, their original ciphertext, and the saved webhook. Pending Django sessions are discarded. Rehearse on a copy before upgrading the live database. Rollback to Django uses the pre-migration backup.
+3. For an existing PostgreSQL database, point `DATABASE_URL` at it. The backend runs Alembic during startup and serves requests after the migration commits. The migration keeps connection and mapping IDs, their original ciphertext, and the saved webhook. Pending Django sessions are discarded. Rehearse on a copy before upgrading the live database. Rollback to Django uses the pre-migration backup.
 4. For a legacy SQLite database, run `alembic upgrade head` on an empty PostgreSQL database first. Then run `uv run --no-sync python -m app.import_sqlite /absolute/path/to/db.sqlite3` from `backend/` with the same environment. The importer reads the SQLite file without modifying it and preserves IDs and encrypted credentials.
-5. Start the new containers behind the auth proxy, sign in as the migration owner, and check that the existing mapping syncs. Update any scheduled caller to send the service token before resuming automation.
+5. Start the new containers behind the auth proxy, sign in as the migration owner, and check that the existing mapping syncs. Configure the scheduled caller as described below before resuming automation.
 
 ## Kubernetes
 
-The examples in [deploy](deploy/) expect the `consorsbank-sync` Secret to contain the backend environment variables. Set `BASE_URL` to the public origin and leave `DEV_USER` empty. Use the same image release for the migration Job and API Deployment. Run [the migration Job](deploy/migrate.yaml) once, wait for it to complete, then apply [the app manifests](deploy/app.yaml).
+The [app manifests](deploy/app.yaml) expect the `consorsbank-sync` Secret to contain the backend environment variables. Set `BASE_URL` to the public origin and leave `DEV_USER` empty. The backend migrates the schema at startup. Its startup probe gives Alembic time to finish before Kubernetes begins liveness and readiness checks.
 
 Expose the frontend through a trusted OAuth proxy, as in DollarBridge. Configure that proxy to overwrite `X-Auth-Request-Preferred-Username` with the authenticated username and forward it on every request. Restrict direct frontend and API access. The example network policies require the authenticated proxy pods to have the label `consorsbank-sync-access: auth-proxy`. Automation pods in the API namespace can use the label `consorsbank-sync-access: automation` to reach the backend service directly.
 
-The backend serves `/health/live` for process liveness and `/health/ready` for database and schema readiness. The frontend has its own probes for nginx and the built entry point. GitHub Actions runs Ruff, mypy, PostgreSQL integration tests, and frontend formatting, lint, and build checks before publishing the two images on the default branch.
+The backend serves `/health/live` for process liveness and `/health/ready` for database and schema readiness. The frontend has its own probes for nginx and the built entry point. GitHub Actions runs Ruff, mypy, PostgreSQL integration tests, and frontend formatting, lint, and build checks before publishing the images. Pull requests from the repository publish `pr-<number>` images. Only the default branch updates `latest`.
 
 ## Automation and dependency updates
 
 The existing backend route `POST /internal/api/imports/sync-all/` takes an optional `start_date=YYYY-MM-DD` query parameter or URL-encoded form field. Configure `SERVICE_TOKEN` and send it as a bearer token. The response includes per-card results, including `tan_required` with a session ID or `busy` when that login already has a sync in progress.
+
+For a trusted private backend service, `ALLOW_UNAUTHENTICATED_INTERNAL_SYNC=true` allows any client that can reach that service to trigger a sync when `SERVICE_TOKEN` is empty. The frontend proxies only `/api/`, keeping the internal route off the public frontend.
 
 Set `WEBHOOK_URL` to receive an approval notification with a link back to that run. `WEBHOOK_TOKEN` is an optional bearer token for the notification receiver. If `WEBHOOK_URL` is empty, the app uses the migrated webhook configuration where available.
 
