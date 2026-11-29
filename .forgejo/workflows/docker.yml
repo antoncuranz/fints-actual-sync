@@ -6,9 +6,6 @@ on:
   pull_request:
     branches: [main]
 
-permissions:
-  contents: read
-
 jobs:
   backend:
     name: Backend checks
@@ -66,9 +63,6 @@ jobs:
     name: Build ${{ matrix.component }} image
     needs: [backend, frontend]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     strategy:
       matrix:
         component: [backend, frontend]
