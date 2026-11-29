@@ -80,7 +80,7 @@ jobs:
       - uses: https://github.com/docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
-          images: git.cura.nz/${{ forgejo.repository }}-${{ matrix.component }}
+          images: git.cura.nz/${{ forgejo.repository }}/${{ matrix.component }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha
