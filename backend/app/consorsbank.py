@@ -60,6 +60,48 @@ class Consorsbank:
         finally:
             client.connection.session.close()
 
+    def discover(
+        self, credentials: BankCredentials, approval: Approval | None = None
+    ) -> Any:
+        client = self._create_client(
+            credentials, from_data=approval.client_state if approval else None
+        )
+        try:
+            if approval:
+                challenge = NeedTANResponse.from_data(approval.approval_state)
+                challenge.decoupled = True
+                with client.resume_dialog(approval.dialog_state):
+                    result = client.send_tan(challenge, "")
+                    if isinstance(result, NeedTANResponse):
+                        return self._approval(
+                            client, result, approval.resume_transaction_fetch
+                        )
+                    if approval.resume_transaction_fetch:
+                        result = client.get_sepa_accounts()
+                    return self._discovery_result(client, result)
+            if not client.get_current_tan_mechanism():
+                client.fetch_tan_mechanisms()
+            client.set_tan_mechanism("901")
+            with client:
+                if isinstance(client.init_tan_response, NeedTANResponse):
+                    return self._approval(client, client.init_tan_response, True)
+                return self._discovery_result(client, client.get_sepa_accounts())
+        except UpstreamError:
+            raise
+        except Exception as exc:
+            raise self._bank_error(exc) from exc
+        finally:
+            client.connection.session.close()
+
+    def _discovery_result(self, client: Any, result: Any) -> Any:
+        if isinstance(result, NeedTANResponse):
+            return self._approval(client, result, False)
+        return [
+            {"id": account.iban, "name": account.iban}
+            for account in result
+            if account.iban
+        ]
+
     def resume(
         self,
         credentials: BankCredentials,
