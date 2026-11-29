@@ -71,6 +71,7 @@ class RunView(BaseModel):
     start_date: date
     end_date: date | None
     challenge_text: str
+    approval_decoupled: bool = True
     error: str
     imported: int
     updated: int

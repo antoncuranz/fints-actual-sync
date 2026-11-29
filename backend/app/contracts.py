@@ -16,6 +16,7 @@ class Approval:
     dialog_state: bytes
     approval_state: bytes
     resume_transaction_fetch: bool
+    decoupled: bool = True
 
 
 @dataclass(frozen=True)

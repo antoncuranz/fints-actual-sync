@@ -16,6 +16,7 @@ export interface Run {
   start_date: string
   end_date: string | null
   challenge_text: string
+  approval_decoupled: boolean
   error: string
   imported: number
   updated: number

@@ -59,6 +59,7 @@ class Services:
             start_date=run.start_date,
             end_date=run.end_date,
             challenge_text=run.challenge_text if status == "tan_required" else "",
+            approval_decoupled=run.approval_decoupled,
             error=error,
             imported=run.imported,
             updated=run.updated,
@@ -154,7 +155,7 @@ class Services:
         return view
 
     def resume(
-        self, db: Session, conn: Connection, mapping: Mapping, run: Run
+        self, db: Session, conn: Connection, mapping: Mapping, run: Run, tan: str = ""
     ) -> RunView:
         self.lock_login(db, conn)
         if run.status != "tan_required":
@@ -162,6 +163,8 @@ class Services:
         if self.active_until(run) <= now():
             self.finish(run, "expired", "Approval expired. Start a new sync.")
         else:
+            if not run.approval_decoupled and not tan:
+                raise RequestError(422, "Enter the TAN from your Consorsbank app.")
             try:
                 cipher = self.settings.cipher
                 if not (run.client_state and run.dialog_state and run.approval_state):
@@ -174,10 +177,12 @@ class Services:
                         cipher.decrypt(run.dialog_state),
                         cipher.decrypt(run.approval_state),
                         run.resume_transaction_fetch,
+                        run.approval_decoupled,
                     ),
                     mapping.bank_account_iban,
                     run.start_date,
                     run.end_date,
+                    tan,
                 )
                 self.accept_result(db, run, mapping, result)
             except UpstreamError as exc:
@@ -207,6 +212,7 @@ class Services:
             run.dialog_state = cipher.encrypt(result.dialog_state)
             run.approval_state = cipher.encrypt(result.approval_state)
             run.resume_transaction_fetch = result.resume_transaction_fetch
+            run.approval_decoupled = result.decoupled
             return
         if result:
             self.lock_actual(db)

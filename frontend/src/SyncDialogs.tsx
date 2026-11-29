@@ -6,6 +6,7 @@ import { type Run, message, request } from "./api"
 import { dateTime, resultText, statusLabel } from "./format"
 import { ContextBox, Dialog } from "@/components/dialog/Dialog"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { ErrorMessage } from "./ui"
 
 export function RunDialog({
@@ -23,6 +24,7 @@ export function RunDialog({
   const [pending, setPending] = useState<"check" | "cancel" | null>(null)
   const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState("")
+  const [tan, setTan] = useState("")
   const query = useQuery({
     queryKey: ["run", id],
     queryFn: () => request<Run>(`/runs/${id}`),
@@ -37,7 +39,12 @@ export function RunDialog({
     setWaiting(false)
     setPending(action)
     try {
-      const result = await request<Run>(`/runs/${id}/${action}`, "POST")
+      const result = await request<Run>(
+        `/runs/${id}/${action}`,
+        "POST",
+        action === "check" ? { tan } : undefined,
+      )
+      setTan("")
       await client.cancelQueries({ queryKey: ["run", id], exact: true })
       client.setQueryData(["run", id], result)
       setWaiting(result.status === "tan_required")
@@ -53,7 +60,9 @@ export function RunDialog({
       open
       title={
         approval
-          ? "Approve in Consorsbank"
+          ? run.approval_decoupled
+            ? "Approve in Consorsbank"
+            : "Enter TAN"
           : run
             ? statusLabel[run.status]
             : "Sync details"
@@ -75,14 +84,16 @@ export function RunDialog({
             <Button
               size="lg"
               className="flex-1"
-              disabled={pending !== null}
+              disabled={pending !== null || (!run.approval_decoupled && !tan.trim())}
               onClick={() => void act("check")}
             >
               {pending === "check"
                 ? "Checking…"
                 : pending === "cancel"
                   ? "Cancelling…"
-                  : "Check approval"}
+                  : run.approval_decoupled
+                    ? "Check approval"
+                    : "Submit TAN"}
             </Button>
           </>
         ) : (
@@ -106,7 +117,9 @@ export function RunDialog({
               <div className="min-w-0 space-y-1">
                 <p className="font-medium">Open the Consorsbank app</p>
                 <p className="text-muted-foreground">
-                  Approve the request there, then check for approval here.
+                  {run.approval_decoupled
+                    ? "Approve the request there, then check for approval here."
+                    : "Generate a TAN in the Consorsbank app and enter it below."}
                 </p>
                 {run.challenge_text &&
                   run.challenge_text !==
@@ -118,6 +131,14 @@ export function RunDialog({
               </div>
             </div>
           </ContextBox>
+          {!run.approval_decoupled && (
+            <Input
+              aria-label="TAN"
+              value={tan}
+              onChange={(event) => setTan(event.target.value)}
+              autoComplete="one-time-code"
+            />
+          )}
           {run.expires_at && (
             <p className="flex items-center gap-1.5 text-[13px] leading-[19px] text-muted-foreground">
               <Clock3 className="size-4" /> Expires {dateTime(run.expires_at)}

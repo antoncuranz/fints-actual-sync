@@ -209,6 +209,8 @@ export function MappingDialog({
   const [bankAccounts, setBankAccounts] = useState<Option[] | null>(null)
   const [bankToken, setBankToken] = useState<string | null>(null)
   const [challenge, setChallenge] = useState("")
+  const [bankDecoupled, setBankDecoupled] = useState(true)
+  const [bankTan, setBankTan] = useState("")
   const [pending, setPending] = useState<"load" | "bank" | "save" | null>(null)
   const [error, setError] = useState("")
   const keepsPassword =
@@ -256,9 +258,15 @@ export function MappingDialog({
         accounts: Option[] | null
         token: string | null
         challenge: string
-      }>(`/connections/${connection.id}/bank-accounts`, "POST", { token: bankToken })
+        decoupled?: boolean
+      }>(`/connections/${connection.id}/bank-accounts`, "POST", {
+        token: bankToken,
+        tan: bankTan,
+      })
       setBankToken(result.token)
       setChallenge(result.challenge)
+      setBankDecoupled(result.decoupled ?? true)
+      setBankTan("")
       if (result.accounts) setBankAccounts(result.accounts)
     } catch (problem) {
       setBankToken(null)
@@ -341,18 +349,34 @@ export function MappingDialog({
               variant="secondary"
               className="h-10"
               onClick={() => void loadBankAccounts()}
+              disabled={Boolean(bankToken && !bankDecoupled && !bankTan.trim())}
             >
               {pending === "bank"
                 ? "Loading…"
                 : bankToken
-                  ? "Check approval"
+                  ? bankDecoupled
+                    ? "Check approval"
+                    : "Submit TAN"
                   : "Load bank accounts"}
             </Button>
           </div>
           {challenge && (
             <p className="text-sm">
-              {challenge} Approve in the Consorsbank app, then check approval.
+              {challenge}{" "}
+              {bankDecoupled
+                ? "Approve in the Consorsbank app, then check approval."
+                : "Generate a TAN in the Consorsbank app and enter it below."}
             </p>
+          )}
+          {bankToken && !bankDecoupled && (
+            <Field label="TAN" htmlFor={id + "bank-tan"}>
+              <Input
+                id={id + "bank-tan"}
+                value={bankTan}
+                onChange={(event) => setBankTan(event.target.value)}
+                autoComplete="one-time-code"
+              />
+            </Field>
           )}
           {bankAccounts &&
             (bankAccounts.length ? (

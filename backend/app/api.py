@@ -214,6 +214,7 @@ def list_budgets(db: DB, app: App, user: User) -> list[Option]:
 
 class DiscoveryInput(BaseModel):
     token: str | None = None
+    tan: str = ""
 
 
 @router.post("/connections/{connection_id}/bank-accounts")
@@ -244,12 +245,15 @@ def discover_bank_accounts(
                 base64.b64decode(data["dialog"]),
                 base64.b64decode(data["approval"]),
                 data["fetch"],
+                data["decoupled"],
             )
         except (InvalidToken, ValueError, KeyError, TypeError):
             raise RequestError(
                 400, "Approval expired or is invalid. Load bank accounts again."
             )
-    result = app.bank.discover(app.credentials(conn), approval)
+    if approval and not approval.decoupled and not body.tan.strip():
+        raise RequestError(422, "Enter the TAN from your Consorsbank app.")
+    result = app.bank.discover(app.credentials(conn), approval, body.tan.strip())
     if isinstance(result, Approval):
         data = {
             "owner": user,
@@ -260,11 +264,13 @@ def discover_bank_accounts(
             "dialog": base64.b64encode(result.dialog_state).decode(),
             "approval": base64.b64encode(result.approval_state).decode(),
             "fetch": result.resume_transaction_fetch,
+            "decoupled": result.decoupled,
         }
         return {
             "accounts": None,
             "challenge": result.challenge_text,
             "token": app.settings.cipher.encrypt(json.dumps(data).encode()).decode(),
+            "decoupled": result.decoupled,
         }
     return {"accounts": result, "challenge": "", "token": None}
 
@@ -378,9 +384,11 @@ def read_run(run_id: int, db: DB, app: App, user: User) -> RunView:
 
 
 @router.post("/runs/{run_id}/check")
-def check_approval(run_id: int, db: DB, app: App, user: User) -> RunView:
+def check_approval(
+    run_id: int, db: DB, app: App, user: User, body: DiscoveryInput | None = None
+) -> RunView:
     conn, card, run = mapping_for_run(db, user, run_id, lock=True)
-    return app.resume(db, conn, card, run)
+    return app.resume(db, conn, card, run, body.tan.strip() if body else "")
 
 
 @router.post("/runs/{run_id}/cancel")

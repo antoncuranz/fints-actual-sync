@@ -61,7 +61,10 @@ class Consorsbank:
             client.connection.session.close()
 
     def discover(
-        self, credentials: BankCredentials, approval: Approval | None = None
+        self,
+        credentials: BankCredentials,
+        approval: Approval | None = None,
+        tan: str = "",
     ) -> Any:
         client = self._create_client(
             credentials, from_data=approval.client_state if approval else None
@@ -69,9 +72,9 @@ class Consorsbank:
         try:
             if approval:
                 challenge = NeedTANResponse.from_data(approval.approval_state)
-                challenge.decoupled = True
+                challenge.decoupled = approval.decoupled
                 with client.resume_dialog(approval.dialog_state):
-                    result = client.send_tan(challenge, "")
+                    result = client.send_tan(challenge, tan)
                     if isinstance(result, NeedTANResponse):
                         return self._approval(
                             client, result, approval.resume_transaction_fetch
@@ -109,14 +112,15 @@ class Consorsbank:
         iban: str,
         start_date: date,
         end_date: date | None,
+        tan: str = "",
     ) -> list[Transaction] | Approval:
         client = self._create_client(credentials, from_data=approval.client_state)
         try:
             challenge = NeedTANResponse.from_data(approval.approval_state)
             # The pinned library's serialized challenge omits this flag.
-            challenge.decoupled = True
+            challenge.decoupled = approval.decoupled
             with client.resume_dialog(approval.dialog_state):
-                result = client.send_tan(challenge, "")
+                result = client.send_tan(challenge, tan)
                 if isinstance(result, NeedTANResponse):
                     return self._approval(
                         client, result, approval.resume_transaction_fetch
@@ -150,18 +154,18 @@ class Consorsbank:
         return [self._normalize(tx) for tx in result]
 
     def _approval(self, client: Any, response: Any, resume_fetch: bool) -> Approval:
-        if not response.decoupled:
-            raise UpstreamError(
-                "Consorsbank did not offer approval in the app for this request.",
-                "bank",
-            )
         return Approval(
             challenge_text=response.challenge
-            or "Approve the request in the Consorsbank app.",
+            or (
+                "Approve the request in the Consorsbank app."
+                if response.decoupled
+                else "Enter the TAN from your Consorsbank app."
+            ),
             client_state=client.deconstruct(including_private=True),
             dialog_state=client.pause_dialog(),
             approval_state=response.get_data(),
             resume_transaction_fetch=resume_fetch,
+            decoupled=bool(response.decoupled),
         )
 
     @staticmethod

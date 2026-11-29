@@ -61,6 +61,7 @@ class Run(SQLModel, table=True):
     dialog_state: bytes | None = None
     approval_state: bytes | None = None
     resume_transaction_fetch: bool = False
+    approval_decoupled: bool = True
     error: str = Field(default="", sa_type=Text)
     imported: int = 0
     updated: int = 0

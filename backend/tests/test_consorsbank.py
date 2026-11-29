@@ -6,7 +6,7 @@ import pytest
 
 from app import consorsbank
 from app.consorsbank import Consorsbank
-from app.contracts import Approval, BankCredentials, UpstreamError
+from app.contracts import Approval, BankCredentials
 
 DAY = date(2026, 4, 10)
 CREDENTIALS = BankCredentials("bank-user", "bank-pin", "customer")
@@ -105,12 +105,19 @@ def test_discovery_handles_account_lookup_approval(client):
     assert adapter.discover(CREDENTIALS, approval) == [{"id": "DE001", "name": "DE001"}]
 
 
-def test_typed_tan_is_rejected(client):
+def test_typed_tan_resumes_discovery(client):
     fake, _ = client
     fake.init_tan_response = Challenge()
     fake.init_tan_response.decoupled = False
-    with pytest.raises(UpstreamError, match="did not offer approval"):
-        Consorsbank("product", "1.0").start(CREDENTIALS, "DE001", DAY, None)
+    adapter = Consorsbank("product", "1.0")
+    approval = adapter.discover(CREDENTIALS)
+    assert isinstance(approval, Approval) and not approval.decoupled
+    fake.send_tan.return_value = None
+    assert adapter.discover(CREDENTIALS, approval, "123456789") == [
+        {"id": "DE001", "name": "DE001"}
+    ]
+    challenge, tan = fake.send_tan.call_args.args
+    assert not challenge.decoupled and tan == "123456789"
 
 
 def test_normalizes_integer_cents_and_preserves_reference():

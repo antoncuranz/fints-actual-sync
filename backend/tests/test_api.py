@@ -28,7 +28,7 @@ class Bank:
         self.checks[credentials.user_id] = 0
         return APPROVAL
 
-    def resume(self, credentials, approval, iban, start_date, end_date):
+    def resume(self, credentials, approval, iban, start_date, end_date, tan=""):
         assert approval == APPROVAL
         self.checks[credentials.user_id] += 1
         if self.checks[credentials.user_id] == 1:
@@ -373,3 +373,41 @@ def test_actual_requests_for_different_budgets_are_serialized(migrated):
         assert alice.result(timeout=5).status_code == 200
         assert bob.result(timeout=5).status_code == 200
         assert bob_inside.is_set()
+
+
+def test_discovery_accepts_typed_tan(migrated):
+    app = create_app(migrated)
+    typed = Approval("Enter TAN", b"private", b"dialog", b"approval", True, False)
+
+    class TypedBank:
+        def discover(self, credentials, approval, tan):
+            if approval is None:
+                return typed
+            assert approval == typed
+            assert tan == "123456789"
+            return [{"id": "DE" + "1" * 20, "name": "Card"}]
+
+    with TestClient(app) as client:
+        app.state.services.bank = TypedBank()
+        response = client.post(
+            "/api/connections",
+            headers=ALICE,
+            json={"name": "Bank", "user_id": "alice", "pin": "pin"},
+        )
+        path = f"/api/connections/{response.json()['id']}/bank-accounts"
+        response = client.post(path, headers=ALICE, json={})
+        assert response.json()["decoupled"] is False
+        token = response.json()["token"]
+        assert (
+            client.post(
+                path, headers=BOB, json={"token": token, "tan": "123456789"}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(path, headers=ALICE, json={"token": token}).status_code == 422
+        )
+        response = client.post(
+            path, headers=ALICE, json={"token": token, "tan": "123456789"}
+        )
+        assert response.json()["accounts"][0]["name"] == "Card"
