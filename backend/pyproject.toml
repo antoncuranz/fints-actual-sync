@@ -22,7 +22,7 @@ dev = ["mypy>=1.15,<3", "pytest>=8,<10", "ruff>=0.11,<1"]
 package = false
 
 [tool.uv.sources]
-fints = { git = "https://github.com/ArlindNocaj/python-fints.git", rev = "07abcb53be38b865d28027dd21cc51193f70da03" }
+fints = { git = "https://github.com/ArlindNocaj/python-fints.git", rev = "14c3931ef97c9b199ffe2183a46a6e5cda78124c" }
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP"]
