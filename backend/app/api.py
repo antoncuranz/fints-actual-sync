@@ -247,7 +247,7 @@ def discover_bank_accounts(
                 data["fetch"],
                 data["decoupled"],
             )
-        except (InvalidToken, ValueError, KeyError, TypeError):
+        except InvalidToken, ValueError, KeyError, TypeError:
             raise RequestError(
                 400, "Approval expired or is invalid. Load bank accounts again."
             )

@@ -14,6 +14,8 @@ uv run --no-sync python -c 'from cryptography.fernet import Fernet; print(Fernet
 
 Run the full stack with `docker compose up --build`. For local development, set `DEV_USER` to a local username and open [http://localhost:3000](http://localhost:3000). The Actual HTTP API runs separately. Set its URL to an address reachable from the backend container.
 
+The compose database runs PostgreSQL 19 in the `postgres` volume. Data from the earlier PostgreSQL 16 setup stays in the old `pgdata` volume. To keep it, dump it with a `postgres:16` container that mounts `pgdata` at `/var/lib/postgresql/data`, then restore the dump into the new database.
+
 To run the frontend and backend outside containers, start PostgreSQL with `docker compose up -d db`. Set the database host in `.env` to `127.0.0.1` and use a reachable Actual API address. In separate terminals run the following commands.
 
 ```sh
@@ -28,7 +30,7 @@ npm ci
 npm run dev
 ```
 
-Vite proxies `/api` to the backend. Set `BACKEND_URL` for a different backend port. Python 3.12–3.14 and Node 22.12 or later are supported.
+Vite proxies `/api` to the backend. Set `BACKEND_URL` for a different backend port. Python 3.15 and Node 22.12 or later are supported.
 
 ## Users and budgets
 

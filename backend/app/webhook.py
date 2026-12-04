@@ -42,5 +42,5 @@ def notify(settings: Settings, legacy: WebhookConfig | None, run: RunView) -> No
         else:
             return
         response.raise_for_status()
-    except (httpx.HTTPError, ValueError):
+    except httpx.HTTPError, ValueError:
         logger.warning("Approval webhook delivery failed for run %s", run.id)

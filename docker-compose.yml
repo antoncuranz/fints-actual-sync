@@ -18,7 +18,7 @@ services:
       timeout: 5s
 
   db:
-    image: postgres:16
+    image: postgres:19
     environment:
       POSTGRES_DB: fints_actual
       POSTGRES_USER: postgres
@@ -31,7 +31,7 @@ services:
       timeout: 3s
       retries: 10
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql
 
 volumes:
-  pgdata:
+  postgres:

@@ -1,12 +1,12 @@
 FROM python:3.15-slim AS build
 # renovate: datasource=pypi depName=uv
-ARG UV_VERSION=0.9.10
+ARG UV_VERSION=0.13.13
 RUN python -m pip install --no-cache-dir "uv==$UV_VERSION"
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --python 3.12
+RUN uv sync --locked --no-dev --python 3.15
 
 FROM python:3.15-slim
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
