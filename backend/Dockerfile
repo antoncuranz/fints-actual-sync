@@ -5,7 +5,7 @@ RUN python -m pip install --no-cache-dir "uv==$UV_VERSION"
 # lxml is built from source: the fints pin requires lxml <6.1, which has no
 # wheels for Python 3.15
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        gcc git libc6-dev libxml2-dev libxslt1-dev \
+        gcc git libc6-dev libxml2-dev libxslt1-dev zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
