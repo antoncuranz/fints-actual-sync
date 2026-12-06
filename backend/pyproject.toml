@@ -20,6 +20,10 @@ dev = ["mypy>=1.15,<3", "pytest>=8,<10", "ruff>=0.11,<1"]
 
 [tool.uv]
 package = false
+# fints 14c3931 pins lxml~=6.0.2, but lxml <6.1 is affected by CVE-2026-41066
+# and has no cp315 wheels (uv would build it from source). Upstream fints already
+# allows lxml<7; drop this override once the fints rev includes that change.
+override-dependencies = ["lxml>=6.2"]
 
 [tool.uv.sources]
 fints = { git = "https://github.com/ArlindNocaj/python-fints.git", rev = "14c3931ef97c9b199ffe2183a46a6e5cda78124c" }
