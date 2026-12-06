@@ -9,7 +9,7 @@ on:
 jobs:
   backend:
     name: Backend checks
-    runs-on: ubuntu-latest
+    runs-on: podman
     defaults:
       run:
         working-directory: backend
@@ -43,7 +43,7 @@ jobs:
 
   frontend:
     name: Frontend checks
-    runs-on: ubuntu-latest
+    runs-on: podman
     defaults:
       run:
         working-directory: frontend
@@ -62,7 +62,7 @@ jobs:
   images:
     name: Build ${{ matrix.component }} image
     needs: [backend, frontend]
-    runs-on: ubuntu-latest
+    runs-on: podman
     strategy:
       matrix:
         component: [backend, frontend]
