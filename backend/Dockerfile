@@ -1,6 +1,6 @@
 FROM python:3.15-slim AS build
 # renovate: datasource=pypi depName=uv
-ARG UV_VERSION=0.13.13
+ARG UV_VERSION=0.13.14
 RUN python -m pip install --no-cache-dir "uv==$UV_VERSION"
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
