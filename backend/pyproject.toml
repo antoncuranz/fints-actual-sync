@@ -26,7 +26,7 @@ package = false
 override-dependencies = ["lxml>=6.2"]
 
 [tool.uv.sources]
-fints = { git = "https://github.com/ArlindNocaj/python-fints.git", rev = "3d4147b699fef8dce096ac353f081cd5dbcf1e62" }
+fints = { git = "https://github.com/ArlindNocaj/python-fints.git", rev = "c4f22d0fa0a8df110360ab335d279df9e072514a" }
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP"]
